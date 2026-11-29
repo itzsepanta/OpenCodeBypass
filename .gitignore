@@ -1,0 +1,5 @@
+.env
+.env.*.local
+/opencode-hub
+/opencode-hub.exe
+/coverage.out
