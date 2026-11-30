@@ -1,8 +1,16 @@
 ﻿# Findings & Decisions
 
+## Current Wails v3 migration findings — 2026-11-30
+
+- The desktop now uses Wails v3.1.0 and pinned `@wailsio/runtime` 3.1.0; `go.mod` declares Go 1.26.0 and selects Go 1.27.4. Root `Taskfile.yml` sequences generated bindings, frontend production assets and the Windows executable.
+- App is an `application.NewService` service. `internal/desktop` accepts a sanitized snapshot emitter, and React uses generated service methods plus typed `gateway:snapshot` payloads. Nullable generated collections are normalized before rendering.
+- `wails3 build`, full Go tests/race tests/vet, 4 frontend files/10 tests, strict TypeScript and whitespace checks pass. The real executable's settings/key editing, live sanitized events, requests, close-to-tray, reopen/start/stop/Quit, and memory-only state after relaunch were exercised successfully.
+- Notification-icon clicking remains unverified: UI Automation cannot expose the notification icons here. The actual native popup and its menu commands were verified through the owned systray callback and mouse clicks.
+- The standalone dependency report still fails on five transitive module advisory candidates; build success does not establish vulnerability clearance. See `source-review.md` and the migration entry in `progress.md` for current evidence. Earlier v2 findings below describe the historical implementation and build blockers.
+
 ## Requirements
 - Preserve the phase-one local OpenAI-compatible proxy and headless command.
-- Add Wails v2 bindings for key management, live settings, gateway lifecycle, metrics, and logs.
+- Use Wails v3 generated bindings for key management, live settings, gateway lifecycle, metrics, and logs.
 - Publish live dashboard/health/key/log state from Go to React through Wails events.
 - Build Dashboard, Key Manager, Gateway Settings, and filtered Live Logs views in React + TypeScript + Tailwind.
 - Add Windows system tray controls with hide-on-close and show/start/stop/quit actions.

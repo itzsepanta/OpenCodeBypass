@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@wailsio/runtime": "3.1.0",
     "@fontsource-variable/ibm-plex-sans": "^5.2.6",
     "@fontsource/jetbrains-mono": "^5.2.6",
     "react": "^19.1.0",

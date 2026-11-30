@@ -3,8 +3,9 @@
 ## Session: 2026-11-29
 
 ### Current Status
-- **Phase:** 4 - Implementation and source review complete; production verification blocked by security-gate infrastructure
+- **Phase:** 5 - Wails v3 build and desktop runtime verified; ready for authorized commit/merge/push
 - **Started:** 2026-11-29
+- **Latest evidence:** See the Wails v3 migration entry below; earlier blocked-build entries are historical.
 
 ### Actions Taken
 - Pushed phase-one commit `fe896ed` to `origin/main`.
@@ -70,3 +71,21 @@
 - `go test . -count=1` fails setup because `all:frontend/dist` matches no files. Both `frontend/dist` and `build/bin/opencode-hub-desktop.exe` are absent. Full root checks, generated bindings, production builds and actual desktop/tray behavior remain unverified.
 - Fetched `origin/main`; the main worktree is clean and both it and the remote are still at phase-one commit `fe896ed17d18d7001174601627d97f9843582c17` before publication.
 - Source commit/merge/push is now authorized for execution with the exact requested subject. This log is prepublication evidence; the verified final SHA and remote result belong in the external delivery receipt and final response.
+
+## Session: 2026-11-30 — Wails v3 migration and actual desktop acceptance
+
+- Migrated root startup to `application.New`, registered App with `application.NewService`, and connected `ServiceStartup`/`ServiceShutdown`, typed snapshot events, bundled assets, and window-close hooks. Kept the Windows systray adapter and headless gateway behavior.
+- Added generated interface-mode TypeScript bindings for one service, six methods, one enum, eight models and one event. Pinned `@wailsio/runtime` 3.1.0 with official npm tarball provenance; the bridge normalizes nullable collections and unwraps event payloads with unsubscribe cleanup.
+- Added root `Taskfile.yml`: binding generation, `cd frontend && npm run build`, then `go build -tags desktop -o build/bin/opencode-hub-desktop.exe .` run sequentially through `wails3 build`. Removed the obsolete v2 configuration.
+- Recorded source review at `2026-11-30T14:53:27.762Z`: reviewed 23 new/changed paths and inherited 33 unchanged paths only after SHA256 comparison. The post-runtime snapshot still matches source digest `8656bab4aeccf3c7f90d72f0b8bc8c4e2c8efe925f4f357fab7248d150a2dce5`, engine digest `3c870d0e66152e896733ed74071c2b156bb19c988e8ad04b3aa60a9d06b033d0`, and tooling digest `80afbd9b8ae92552569a33dd41eaf617415747ebb91a1f44d925ed0702bf1d04`.
+- `wails3 build` completed without a gate bypass. Verified production `frontend/dist/index.html` and the 20,370,944-byte Windows executable built with Go 1.27.4/Wails v3.1.0, SHA256 `566D4A63D07517D463BF7127FC57ADB4BFF12BE35D034EEF19FB7A0CE7CCB06E`.
+- Full `go test ./... -count=1`, `go test -race ./... -count=1`, and `go vet ./...` pass across all seven packages, including root Quit/ICO regressions. Frontend Vitest passes 4 files/10 tests; strict TypeScript no-emit and whitespace checks pass.
+- Launched the actual EXE and inspected its native window, React content at `http://wails.localhost/`, and target-window captures. Applied loopback fixture settings, added a synthetic key, started the gateway, and verified HTTP 200 plus upstream authorization matching.
+- Verified requests appear in Live Logs without navigation, proving live Go-to-React updates. Full keys, query sentinels and payloads are absent from UI evidence.
+- Closing the window hides it while the process and gateway remain active (HTTP 200). The actual native tray menu successfully reopened the window, stopped the gateway (listener absent and UI `Gateway stopped`), started it (HTTP 200 and UI `Gateway online`), and quit (desktop exited, listener closed).
+- Relaunch verification showed `No keys added yet`, an empty upstream, and default `127.0.0.1:3000`, confirming keys/settings remain memory-only. The launch helper's delayed second inspection ran after deliberate Quit and failed to find its window; this was test-helper ordering, and the separate successful relaunch evidence is retained in `hub-native-memory-evidence.json`.
+- Shut down the owned upstream fixture through GET `/__qa_shutdown`; confirmed no desktop process, QA gateway listener, or fixture listener remains.
+- Limit: taskbar notification icons were not exposed to UI Automation. The owned native callback opened the real menu and physical mouse clicks selected its items; a physical notification-icon click was not verified.
+- Limit: standalone dependency evidence still reports `GO-2026-5932`, `GO-2026-6860`, `GO-2026-6865`, `GO-2026-6866`, and `GO-2026-6905` as module advisory candidates. Successful builds are not dependency clearance; no gate code or policy was changed.
+- Publication is authorized with the exact migration commit subject. Preserve existing main-worktree bindings and record commit, merge, push, remote read-back, and memory-closeout outcomes in the external delivery receipt.
+- Staged whitespace validation found one trailing blank line in the generated event-name binding, which was removed. Reconstructing its prior bytes reproduces the old SHA256; all 55 other source hashes are unchanged. Refreshed the 56-file source review at `2026-11-30T19:20:45.241Z`, publication digest `43d8c48b0a41bfa9a3b35c4c74f45a50c8a5138a43fc8f1bcaea98c856fc3402`; full staged whitespace validation now passes without suppressions. No behavior changed after the build/runtime checks.

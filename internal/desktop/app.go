@@ -18,7 +18,6 @@ import (
 	"github.com/itzsepanta/OpenCodeBypass/internal/keys"
 	"github.com/itzsepanta/OpenCodeBypass/internal/metrics"
 	"github.com/itzsepanta/OpenCodeBypass/internal/proxy"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -83,16 +82,24 @@ type App struct {
 	handler     atomic.Pointer[handlerBox]
 	ctx         context.Context
 	cancel      context.CancelFunc
+	emitter     func(Snapshot)
 }
 
 type handlerBox struct{ handler http.Handler }
 
 func NewApp() *App {
+	return NewAppWithSnapshotEmitter(nil)
+}
+
+// NewAppWithSnapshotEmitter connects live snapshots to a desktop runtime.
+// The callback receives only the same sanitized data exposed by GetSnapshot.
+func NewAppWithSnapshotEmitter(emitter func(Snapshot)) *App {
 	return &App{
 		settings: Settings{ListenAddr: "127.0.0.1:3000", LogLevel: "info", NetworkRetryAttempts: 2},
 		manager:  keys.NewMemoryManager(),
 		recorder: metrics.NewRecorder(500),
 		logs:     newLogStore(500),
+		emitter:  emitter,
 	}
 }
 
@@ -388,8 +395,8 @@ func (a *App) emitSnapshot() {
 	a.mu.RLock()
 	ctx := a.ctx
 	a.mu.RUnlock()
-	if ctx != nil {
-		wruntime.EventsEmit(ctx, SnapshotEvent, a.GetSnapshot())
+	if ctx != nil && ctx.Err() == nil && a.emitter != nil {
+		a.emitter(a.GetSnapshot())
 	}
 }
 

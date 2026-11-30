@@ -1,5 +1,21 @@
 # Phase-two source review — 2026-11-30
 
+## Current migration review and verification
+
+- Runtime: Wails v3.1.0, `@wailsio/runtime` 3.1.0, selected Go 1.27.4.
+- Publication source digest: `43d8c48b0a41bfa9a3b35c4c74f45a50c8a5138a43fc8f1bcaea98c856fc3402`.
+- Engine digest: `3c870d0e66152e896733ed74071c2b156bb19c988e8ad04b3aa60a9d06b033d0`.
+- Toolchain digest: `80afbd9b8ae92552569a33dd41eaf617415747ebb91a1f44d925ed0702bf1d04`.
+- Recorded host review at `2026-11-30T14:53:27.762Z`, schema 2; input `C:/Users/sepan/AppData/Local/Temp/opencode/hub-v3-review-input.json` contains per-file SHA256 and notes. The post-runtime `hub-v3-closeout-snapshot.json` matches all 56 files and both engine/toolchain identities.
+- Refreshed publication review at `2026-11-30T19:20:45.241Z` using `hub-v3-publication-review-input.json`: removed exactly one trailing blank line from generated `frontend/bindings/events/index.ts`, verified by reconstructing its previous SHA256. All 55 other source hashes and both tooling identities are unchanged; the full staged whitespace check passes. The built/runtime-tested digest remains `8656bab4aeccf3c7f90d72f0b8bc8c4e2c8efe925f4f357fab7248d150a2dce5`; no behavior changed after testing.
+- Reviewed 23 new/changed source paths: v3 lifecycle/window/tray calls, runtime-independent sanitized snapshot emitter and regression, generated service/models/event bindings, bridge normalization and event cleanup tests, dependency provenance, README and Taskfile sequencing. Inherited 33 prior reviewed paths only after matching their exact hashes. No unresolved material source finding was identified.
+- The review input describes verification available at review time. Subsequent `wails3 build` completed, production assets and EXE exist, full Go tests/race/vet pass in seven packages, and frontend 4 files/10 tests plus strict TypeScript pass. No further application-source change occurred during runtime QA.
+- Actual EXE verification covers rendering, settings/key editing, fixture-authorized HTTP 200 requests, live sanitized logs, hide-on-close, native menu reopen/start/stop/Quit, listener shutdown and memory-only settings/keys after relaunch. Physical clicking of the notification icon remains unverified; the actual menu was opened through its owned native callback.
+- Standalone dependency assessment at `2026-11-30T14:45:43.689Z` remains **FAIL**, reporting `GO-2026-5932`, `GO-2026-6860`, `GO-2026-6865`, `GO-2026-6866`, and `GO-2026-6905` as module advisory candidates. This source review and the successful build do not establish scan clearance. The user's authorization to publish despite scan limitations remains applicable; no gate/policy bypass was used.
+- Artifact: `build/bin/opencode-hub-desktop.exe`, 20,370,944 bytes, SHA256 `566D4A63D07517D463BF7127FC57ADB4BFF12BE35D034EEF19FB7A0CE7CCB06E`. Build metadata references the previous commit with `vcs.modified=true`, because compilation preceded the migration commit.
+
+The remaining sections preserve the earlier v2 review and its historical limitations; the migration evidence above supersedes their current-state claims.
+
 ## Evidence identity
 
 - Reviewer: OpenCode host assistant, `xingchi/gpt-6.1-sol`; continued session review consolidated with explicit per-file notes.

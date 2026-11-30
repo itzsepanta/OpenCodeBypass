@@ -4,11 +4,11 @@ OpenCode Hub is a local, OpenAI-compatible HTTP reverse proxy written in Go. It 
 
 ## Requirements
 
-- Go 1.25 or newer; `go.mod` selects the patched Go 1.27.4 toolchain
+- Go 1.26 or newer; `go.mod` selects the patched Go 1.27.4 toolchain
 - An HTTP(S) OpenAI-compatible upstream endpoint and API keys you are authorized to use
 - Node.js and npm to build the desktop frontend
 - Windows WebView2 Runtime to run the desktop application
-- Wails v2 CLI for desktop development and production builds
+- Wails v3.1.0 CLI for bindings and desktop builds
 
 ## Configure and run (PowerShell)
 
@@ -30,11 +30,15 @@ go run ./cmd/opencode-hub
 The desktop application opens without requiring environment variables. Configure the upstream URL and add API keys in the UI; the gateway remains stopped until you start it. Settings and keys are held only in memory and are lost when the application exits.
 
 ```powershell
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
-wails dev
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+npm ci --prefix frontend
+wails3 build
+./build/bin/opencode-hub-desktop.exe
 ```
 
-Wails installs the frontend dependencies, generates the Go bindings, and starts the Vite development server. For a standalone Windows executable, run `wails build`; the result is `build/bin/opencode-hub-desktop.exe`.
+The root `Taskfile.yml` runs binding generation, the frontend production build, and the Windows desktop build in order. `wails3 generate bindings -ts -i` regenerates the six App service methods and the snapshot event in `frontend/bindings`. `wails3 build` embeds `frontend/dist` into `build/bin/opencode-hub-desktop.exe`; Node.js is not needed to run that executable.
+
+For a browser-only UI preview, run `npm run dev --prefix frontend`. Native service calls and live gateway events are available in the desktop executable.
 
 Closing the window hides the application to the Windows system tray. Use the tray menu to reopen the window, start or stop the gateway, or quit the application. The gateway binds only to a validated loopback IP address.
 
@@ -66,15 +70,14 @@ You can copy `.env.example` as a reference, but the executable reads environment
 ```powershell
 npm ci --prefix frontend
 npm test --prefix frontend
-npm run build --prefix frontend
+wails3 build
 go test ./...
 go test -race ./...
 go vet ./...
 go build ./cmd/opencode-hub
-wails build
 ```
 
-The root Go package embeds `frontend/dist`, so build the frontend before running the full Go checks. Wails supplies the desktop runtime build tags and generated resources; use its CLI to build or launch the desktop app.
+The root Go package embeds `frontend/dist`, so build the frontend before running the full Go checks. The Taskfile's `build:bin` task runs `go build -tags desktop -o build/bin/opencode-hub-desktop.exe .`; run the sequential `build` task through `wails3 build` to prepare the embedded assets first. Go race checks require CGO and a supported C compiler.
 
 ## Security notes
 

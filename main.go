@@ -7,40 +7,46 @@ import (
 
 	"github.com/itzsepanta/OpenCodeBypass/internal/desktop"
 	"github.com/itzsepanta/OpenCodeBypass/internal/keys"
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	core := desktop.NewApp()
-	app := &App{core: core}
-	if err := wails.Run(&options.App{
-		Title: "OpenCode Hub", Width: 1360, Height: 900, MinWidth: 1000, MinHeight: 680,
-		HideWindowOnClose: traySupported,
-		BackgroundColour:  &options.RGBA{R: 10, G: 14, B: 20, A: 1},
-		AssetServer:       &assetserver.Options{Assets: assets},
-		OnStartup:         app.startup,
-		OnShutdown:        app.shutdown,
-		OnBeforeClose: func(ctx context.Context) bool {
-			if app.shouldHideOnClose() {
-				wruntime.WindowHide(ctx)
-				return true
-			}
-			return false
+	app := &App{}
+	app.core = desktop.NewAppWithSnapshotEmitter(func(snapshot desktop.Snapshot) {
+		app.native.Event.Emit(desktop.SnapshotEvent, snapshot)
+	})
+	application.RegisterEvent[desktop.Snapshot](desktop.SnapshotEvent)
+	app.native = application.New(application.Options{
+		Name:     "OpenCode Hub",
+		Services: []application.Service{application.NewService(app)},
+		Assets: application.AssetOptions{
+			Handler: application.BundledAssetFileServer(assets),
 		},
-		Bind: []interface{}{app},
-	}); err != nil {
+	})
+	app.window = app.native.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: "OpenCode Hub", Width: 1360, Height: 900, MinWidth: 1000, MinHeight: 680,
+		BackgroundColour: application.NewRGB(10, 14, 20),
+		URL:              "/",
+	})
+	app.window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if app.shouldHideOnClose() {
+			event.Cancel()
+			app.window.Hide()
+		}
+	})
+	if err := app.native.Run(); err != nil {
 		println("OpenCode Hub:", err.Error())
 	}
 }
 
 type App struct {
 	core          *desktop.App
+	native        *application.App
+	window        *application.WebviewWindow
 	quitRequested atomic.Bool
 }
 
@@ -52,14 +58,16 @@ func (a *App) shouldHideOnClose() bool {
 	return traySupported && !a.quitRequested.Swap(false)
 }
 
-func (a *App) startup(ctx context.Context) {
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.core.Startup(ctx)
 	go runTray(ctx, a)
+	return nil
 }
 
-func (a *App) shutdown(ctx context.Context) {
-	a.core.Shutdown(ctx)
+func (a *App) ServiceShutdown() error {
+	a.core.Shutdown(context.Background())
 	quitTray()
+	return nil
 }
 
 func (a *App) GetSnapshot() desktop.Snapshot              { return a.core.GetSnapshot() }

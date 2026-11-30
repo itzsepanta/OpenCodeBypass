@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/getlantern/systray"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const traySupported = true
@@ -44,12 +43,15 @@ func runTray(ctx context.Context, app *App) {
 		go func() {
 			for {
 				select {
+				case <-ctx.Done():
+					systray.Quit()
+					return
 				case <-trayStop:
 					systray.Quit()
 					return
 				case <-show.ClickedCh:
-					wruntime.WindowShow(ctx)
-					wruntime.WindowUnminimise(ctx)
+					app.window.Show()
+					app.window.UnMinimise()
 				case <-start.ClickedCh:
 					if err := app.StartGateway(); err != nil {
 						app.core.ReportError("Could not start gateway")
@@ -58,8 +60,8 @@ func runTray(ctx context.Context, app *App) {
 					_ = app.StopGateway()
 				case <-quit.ClickedCh:
 					app.requestQuit()
-					wruntime.Quit(ctx)
 					systray.Quit()
+					app.native.Quit()
 					return
 				}
 			}

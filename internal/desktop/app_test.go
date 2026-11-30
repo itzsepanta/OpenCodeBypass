@@ -1,13 +1,65 @@
 package desktop
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestSnapshotEmitterFollowsServiceLifetimeAndMasksSecrets(t *testing.T) {
+	snapshots := make(chan Snapshot, 8)
+	app := NewAppWithSnapshotEmitter(func(snapshot Snapshot) { snapshots <- snapshot })
+	if _, err := app.AddKey("before-startup-key"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-snapshots:
+		t.Fatal("emitted before the service started")
+	default:
+	}
+	app.Startup(context.Background())
+	t.Cleanup(func() { app.Shutdown(context.Background()) })
+	<-snapshots // Initial service snapshot.
+	const secret = "private-event-key"
+	if _, err := app.AddKey(secret); err != nil {
+		t.Fatal(err)
+	}
+	var snapshot Snapshot
+	timeout := time.After(time.Second)
+	for len(snapshot.Keys) != 2 {
+		select {
+		case snapshot = <-snapshots:
+		case <-timeout:
+			t.Fatal("key update snapshot was not delivered")
+		}
+	}
+	encoded, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Keys) != 2 || strings.Contains(string(encoded), secret) {
+		t.Fatal("event did not contain both masked key records")
+	}
+	app.Shutdown(context.Background())
+	if _, err := app.AddKey("after-shutdown-key"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case snapshot := <-snapshots:
+			if len(snapshot.Keys) == 3 {
+				t.Fatal("emitted after the service stopped")
+			}
+		default:
+			return
+		}
+	}
+}
 
 func TestDesktopBindingsNeverExposeAPIKeySecrets(t *testing.T) {
 	app := NewApp()

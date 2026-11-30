@@ -1,0 +1,25 @@
+version: '3'
+
+tasks:
+  generate:bindings:
+    desc: Generate the Wails v3 App service and event bindings
+    cmds:
+      - wails3 generate bindings -ts -i
+
+  build:frontend:
+    desc: Build the React production assets
+    cmds:
+      - task: generate:bindings
+      - cd frontend && npm run build
+
+  build:bin:
+    desc: Compile the Windows desktop executable
+    platforms: [windows]
+    cmds:
+      - go build -tags desktop -o build/bin/opencode-hub-desktop.exe .
+
+  build:
+    desc: Build frontend assets and then the desktop executable
+    cmds:
+      - task: build:frontend
+      - task: build:bin
