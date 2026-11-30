@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
@@ -24,6 +25,18 @@ type requestState struct {
 	retryAttempts atomic.Int32
 }
 
+// RequestEvent contains sanitized metadata emitted after a gateway request.
+// It intentionally excludes headers, query strings, and request/response bodies.
+type RequestEvent struct {
+	RequestID     string
+	Method        string
+	Path          string
+	KeyID         string
+	Status        int
+	Duration      time.Duration
+	RetryAttempts int32
+}
+
 type requestStateContextKey struct{}
 
 func requestStateFrom(ctx context.Context) (*requestState, bool) {
@@ -35,6 +48,12 @@ func requestStateFrom(ctx context.Context) (*requestState, bool) {
 // replaces the caller's Authorization header, and records the producing key's
 // upstream status.
 func NewHandler(target *url.URL, manager keys.KeyManager, transport http.RoundTripper, logger *slog.Logger) http.Handler {
+	return NewHandlerWithObserver(target, manager, transport, logger, nil)
+}
+
+// NewHandlerWithObserver creates a proxy and optionally reports privacy-safe
+// request metadata to observer.
+func NewHandlerWithObserver(target *url.URL, manager keys.KeyManager, transport http.RoundTripper, logger *slog.Logger, observer func(RequestEvent)) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -47,6 +66,7 @@ func NewHandler(target *url.URL, manager keys.KeyManager, transport http.RoundTr
 	reverseProxy := &httputil.ReverseProxy{
 		Transport:     transport,
 		FlushInterval: -1,
+		ErrorLog:      log.New(proxyErrorWriter{logger: logger}, "", 0),
 		Rewrite: func(proxyReq *httputil.ProxyRequest) {
 			proxyReq.SetURL(target)
 			proxyReq.Out.Host = target.Host
@@ -74,6 +94,13 @@ func NewHandler(target *url.URL, manager keys.KeyManager, transport http.RoundTr
 			"upstream_headers_ms", time.Since(state.started).Milliseconds(),
 			"retry_attempts", state.retryAttempts.Load(),
 		}
+		if observer != nil {
+			observer(RequestEvent{
+				RequestID: state.requestID, Method: resp.Request.Method, Path: resp.Request.URL.Path,
+				KeyID: state.key.ID, Status: resp.StatusCode, Duration: time.Since(state.started),
+				RetryAttempts: state.retryAttempts.Load(),
+			})
+		}
 		if resp.StatusCode == http.StatusTooManyRequests {
 			logger.Warn("upstream response", attrs...)
 		} else {
@@ -87,6 +114,14 @@ func NewHandler(target *url.URL, manager keys.KeyManager, transport http.RoundTr
 			logger.Error("upstream request failed", "request_id", state.requestID, "method", req.Method,
 				"path", req.URL.Path, "key_id", state.key.ID, "retry_attempts", state.retryAttempts.Load())
 		}
+		if observer != nil {
+			event := RequestEvent{Method: req.Method, Path: req.URL.Path, Status: http.StatusBadGateway}
+			if state != nil {
+				event.RequestID, event.KeyID = state.requestID, state.key.ID
+				event.Duration, event.RetryAttempts = time.Since(state.started), state.retryAttempts.Load()
+			}
+			observer(event)
+		}
 		writeGatewayError(w, http.StatusBadGateway, "upstream request failed")
 	}
 
@@ -99,6 +134,9 @@ func NewHandler(target *url.URL, manager keys.KeyManager, transport http.RoundTr
 		key, err := manager.Next()
 		if err != nil {
 			logger.Warn("request rejected: no active API keys", "request_id", requestID, "method", req.Method, "path", req.URL.Path)
+			if observer != nil {
+				observer(RequestEvent{RequestID: requestID, Method: req.Method, Path: req.URL.Path, Status: http.StatusServiceUnavailable})
+			}
 			writeGatewayError(w, http.StatusServiceUnavailable, "no active API keys")
 			return
 		}
@@ -106,6 +144,15 @@ func NewHandler(target *url.URL, manager keys.KeyManager, transport http.RoundTr
 		ctx := context.WithValue(req.Context(), requestStateContextKey{}, state)
 		reverseProxy.ServeHTTP(w, req.WithContext(ctx))
 	})
+}
+
+type proxyErrorWriter struct{ logger *slog.Logger }
+
+func (w proxyErrorWriter) Write(message []byte) (int, error) {
+	// ReverseProxy diagnostics can contain untrusted transport or body errors.
+	// Preserve the signal without forwarding their potentially sensitive text.
+	w.logger.Error("proxy transport error")
+	return len(message), nil
 }
 
 func removeUntrustedForwardedHeaders(header http.Header) {

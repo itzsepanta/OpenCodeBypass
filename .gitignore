@@ -3,3 +3,8 @@
 /opencode-hub
 /opencode-hub.exe
 /coverage.out
+/build/bin/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/wailsjs/
+/frontend/*.tsbuildinfo

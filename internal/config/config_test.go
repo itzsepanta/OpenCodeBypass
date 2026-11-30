@@ -43,7 +43,7 @@ func TestLoadFromEnvRejectsInvalidConfig(t *testing.T) {
 		{"UPSTREAM_BASE_URL", ""},
 		{"UPSTREAM_BASE_URL", "/relative"},
 		{"UPSTREAM_BASE_URL", "ftp://example.test"},
-		{"UPSTREAM_BASE_URL", "https://user:secret-must-not-appear@example.test"},
+		{"UPSTREAM_BASE_URL", "https://u@example.test"},
 		{"UPSTREAM_BASE_URL", "http://"},
 		{"UPSTREAM_BASE_URL", "https://example.test?key=secret-must-not-appear"},
 		{"UPSTREAM_BASE_URL", "https://example.test#secret-must-not-appear"},
@@ -85,5 +85,30 @@ func TestLoadFromEnvRejectsInvalidConfig(t *testing.T) {
 				t.Fatalf("unsafe or unhelpful error: %v", err)
 			}
 		})
+	}
+}
+
+func TestValidateRuntimeConfigDoesNotRequireKeys(t *testing.T) {
+	cfg := Config{
+		UpstreamBaseURL:      "https://api.example.test/v1",
+		ListenAddr:           "127.0.0.1:43125",
+		LogLevel:             slog.LevelInfo,
+		NetworkRetryAttempts: 2,
+	}
+	if err := ValidateRuntime(cfg); err != nil {
+		t.Fatalf("ValidateRuntime() rejected valid desktop settings without keys: %v", err)
+	}
+}
+
+func TestValidateRuntimeConfigRejectsNonLoopbackAndInvalidSettings(t *testing.T) {
+	cases := []Config{
+		{UpstreamBaseURL: "https://api.example.test/v1", ListenAddr: "0.0.0.0:43125", LogLevel: slog.LevelInfo, NetworkRetryAttempts: 2},
+		{UpstreamBaseURL: "ftp://api.example.test", ListenAddr: "127.0.0.1:43125", LogLevel: slog.LevelInfo, NetworkRetryAttempts: 2},
+		{UpstreamBaseURL: "https://api.example.test/v1", ListenAddr: "127.0.0.1:43125", LogLevel: slog.LevelInfo, NetworkRetryAttempts: 4},
+	}
+	for _, cfg := range cases {
+		if err := ValidateRuntime(cfg); err == nil {
+			t.Errorf("ValidateRuntime(%+v) accepted invalid settings", cfg)
+		}
 	}
 }

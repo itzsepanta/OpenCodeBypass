@@ -1,11 +1,14 @@
 # OpenCode Hub
 
-OpenCode Hub is a local, OpenAI-compatible HTTP reverse proxy written in Go. It forwards requests to an upstream endpoint you configure and distributes requests across your own API keys. The first release is a headless Go core; a Wails desktop UI is planned for a later phase.
+OpenCode Hub is a local, OpenAI-compatible HTTP reverse proxy written in Go. It forwards requests to an upstream endpoint you configure and distributes requests across your own API keys. It includes both a headless CLI and a Wails desktop console with in-memory key management, gateway settings, live metrics, sanitized logs, and a Windows system tray.
 
 ## Requirements
 
-- Go 1.22 or newer
+- Go 1.25 or newer; `go.mod` selects the patched Go 1.27.4 toolchain
 - An HTTP(S) OpenAI-compatible upstream endpoint and API keys you are authorized to use
+- Node.js and npm to build the desktop frontend
+- Windows WebView2 Runtime to run the desktop application
+- Wails v2 CLI for desktop development and production builds
 
 ## Configure and run (PowerShell)
 
@@ -21,6 +24,19 @@ $env:NETWORK_RETRY_ATTEMPTS = "2"
 
 go run ./cmd/opencode-hub
 ```
+
+## Desktop application (PowerShell)
+
+The desktop application opens without requiring environment variables. Configure the upstream URL and add API keys in the UI; the gateway remains stopped until you start it. Settings and keys are held only in memory and are lost when the application exits.
+
+```powershell
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
+wails dev
+```
+
+Wails installs the frontend dependencies, generates the Go bindings, and starts the Vite development server. For a standalone Windows executable, run `wails build`; the result is `build/bin/opencode-hub-desktop.exe`.
+
+Closing the window hides the application to the Windows system tray. Use the tray menu to reopen the window, start or stop the gateway, or quit the application. The gateway binds only to a validated loopback IP address.
 
 The gateway listens only on an explicit loopback IP address. It rejects wildcard, hostname, and non-loopback bind addresses. Connect your client to `http://127.0.0.1:3000/v1`; the client can send any placeholder local bearer value because the gateway replaces `Authorization` with the selected upstream key.
 
@@ -48,10 +64,17 @@ You can copy `.env.example` as a reference, but the executable reads environment
 ## Build and verify
 
 ```powershell
+npm ci --prefix frontend
+npm test --prefix frontend
+npm run build --prefix frontend
 go test ./...
+go test -race ./...
 go vet ./...
 go build ./cmd/opencode-hub
+wails build
 ```
+
+The root Go package embeds `frontend/dist`, so build the frontend before running the full Go checks. Wails supplies the desktop runtime build tags and generated resources; use its CLI to build or launch the desktop app.
 
 ## Security notes
 
@@ -62,4 +85,4 @@ go build ./cmd/opencode-hub
 
 ## Current scope
 
-This MVP includes only the Go proxy core, in-memory key management, environment configuration, and standard-library tests. Key persistence and UI-based key management, the Wails desktop interface, tray support, and frontend integration are deferred.
+The CLI and desktop application share the same loopback-only proxy and in-memory key manager. The desktop interface provides Dashboard, Key Manager, Settings, and Live Logs views. Request telemetry omits authorization values, API keys, query strings, and request/response bodies. The Windows tray provides window and gateway controls; other platforms build without the Windows tray adapter.

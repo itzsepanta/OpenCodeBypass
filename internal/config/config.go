@@ -75,6 +75,27 @@ func LoadFromEnv(getenv func(string) string) (Config, error) {
 	}, nil
 }
 
+// ValidateRuntime validates desktop-editable settings without requiring an API
+// key. The caller separately verifies that an eligible in-memory key exists
+// before starting the gateway.
+func ValidateRuntime(cfg Config) error {
+	if _, err := validateUpstreamURL(cfg.UpstreamBaseURL); err != nil {
+		return err
+	}
+	if err := validateListenAddr(cfg.ListenAddr); err != nil {
+		return err
+	}
+	switch cfg.LogLevel {
+	case slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError:
+	default:
+		return fmt.Errorf("LOG_LEVEL must be debug, info, warn, or error")
+	}
+	if cfg.NetworkRetryAttempts < 1 || cfg.NetworkRetryAttempts > maxAttempts {
+		return fmt.Errorf("NETWORK_RETRY_ATTEMPTS must be an integer in the range 1..3")
+	}
+	return nil
+}
+
 func validateUpstreamURL(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || !u.IsAbs() || u.Host == "" || u.Opaque != "" {
